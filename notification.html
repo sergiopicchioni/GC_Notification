@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Genesys Cloud Notification Explorer</title>
+  <link type="text/css" rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>Genesys Cloud Notification Explorer</h1>
+        <p>One-Page Live Demo · Real-time Events, Live Transcription &amp; AI Summary</p>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn primary" id="quickStartBtn" title="Esegue Login, Canale, WebSocket e Subscribe ai pack demo">
+          Avvia Demo (One-Click)
+        </button>
+        <button class="btn secondary" id="simulateBtn" title="Simula una conversazione con trascrizione live e AI summary">
+          Simula Demo
+        </button>
+        <button class="btn secondary" id="toggleSettingsBtn" title="Configura Region, Client ID e Scope">
+          Impostazioni
+        </button>
+        <button class="btn danger" id="logoutBtn" title="Chiude WebSocket e pulisce la sessione locale">
+          Disconnetti
+        </button>
+      </div>
+    </div>
+
+    <div class="status-strip">
+      <div class="status-pills">
+        <span class="badge warn" id="authBadge">Non autenticato</span>
+        <span class="badge warn" id="channelBadge">Canale non creato</span>
+        <span class="badge warn" id="wsBadge">Socket idle</span>
+        <span class="badge warn" id="hbBadge">Heartbeat non ricevuto</span>
+      </div>
+      <div class="agent-pills">
+        <span class="pill-info" id="agentNamePill">Agente: —</span>
+        <span class="pill-info" id="presencePill">Presence: —</span>
+        <span class="pill-info" id="routingPill">Routing: —</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Pannello Impostazioni (nascosto di default) -->
+  <section class="settings-drawer hidden" id="settingsDrawer">
+    <div class="panel">
+      <div class="panel-header-row">
+        <h2>Impostazioni Connessione Genesys Cloud</h2>
+        <button class="panel-toggle" type="button" id="closeSettingsBtn">Chiudi</button>
+      </div>
+      <div class="body">
+        <div class="form-grid">
+          <label class="field">
+            <span>Region</span>
+            <input type="text" id="cfgRegion" placeholder="mypurecloud.ie" />
+          </label>
+          <label class="field">
+            <span>OAuth Client ID (PKCE)</span>
+            <input type="text" id="cfgClientId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+          </label>
+          <label class="field">
+            <span>OAuth Scope</span>
+            <input type="text" id="cfgScope" placeholder="notifications users:readonly" />
+          </label>
+          <label class="field">
+            <span>Redirect URI (sola lettura)</span>
+            <input type="text" id="cfgRedirectUri" readonly />
+          </label>
+        </div>
+        <div class="actions" style="margin-top: 14px; margin-bottom: 0;">
+          <button class="btn primary" id="saveSettingsBtn">Salva impostazioni</button>
+          <button class="btn secondary" id="resetSettingsBtn">Ripristina default</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="demo-layout">
+    <!-- STAGE PRINCIPALE DEMO (3 colonne) -->
+    <section class="demo-stage">
+      <!-- Colonna 1: Active Conversations -->
+      <div class="panel stage-panel">
+        <div class="panel-header-row">
+          <h2>Conversazioni Attive</h2>
+          <button class="panel-toggle" type="button" id="clearConvsBtn">Pulisci</button>
+        </div>
+        <div class="body stage-body">
+          <div class="toolbar-row">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="autoFollowTranscript" checked />
+              <span>Auto-subscribe transcript</span>
+            </label>
+          </div>
+          <div id="active-conversations" class="stream stage-scroll"></div>
+        </div>
+      </div>
+
+      <!-- Colonna 2: Live Transcription -->
+      <div class="panel stage-panel stage-panel-wide">
+        <div class="panel-header-row">
+          <h2>Live Transcription</h2>
+          <button class="panel-toggle" type="button" id="clearTranscriptBtn">Pulisci</button>
+        </div>
+        <div class="body stage-body">
+          <div class="toolbar-row">
+            <span class="badge warn" id="transcriptBadge">Nessuna conversazione sottoscritta</span>
+          </div>
+          <div id="transcript" class="stream transcript-container stage-scroll"></div>
+        </div>
+      </div>
+
+      <!-- Colonna 3: AI Summaries -->
+      <div class="panel stage-panel">
+        <div class="panel-header-row">
+          <h2>AI Summary &amp; Insights</h2>
+          <button class="panel-toggle" type="button" id="clearSummariesBtn">Pulisci</button>
+        </div>
+        <div class="body stage-body">
+          <div id="summaries" class="stream stage-scroll"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEZIONE DIAGNOSTICA & CONTROLLI AVANZATI (collassata di default) -->
+    <section class="panel inspector-panel" data-collapsible="true" data-collapsed="true" id="inspectorPanel">
+      <div class="panel-header-row">
+        <h2>Diagnostica &amp; Controlli Avanzati (Setup Manuale, Topic, Stream, Log)</h2>
+        <button class="panel-toggle" type="button" data-panel-toggle="true">Mostra</button>
+      </div>
+      <div class="body">
+        <div class="inspector-tabs" role="tablist">
+          <button class="tab-btn active" data-tab="tab-setup">Setup &amp; Stato</button>
+          <button class="tab-btn" data-tab="tab-topics">Topics &amp; Preset</button>
+          <button class="tab-btn" data-tab="tab-events">Eventi Normalizzati</button>
+          <button class="tab-btn" data-tab="tab-stream">WebSocket Stream</button>
+          <button class="tab-btn" data-tab="tab-log">Technical Log</button>
+        </div>
+
+        <!-- Tab 1: Setup & Stato -->
+        <div class="tab-content active" id="tab-setup">
+          <div class="two-col">
+            <div class="subpanel">
+              <h3>Sessione &amp; Configurazione</h3>
+              <div class="actions">
+                <button class="btn primary" id="loginBtn">Login Genesys</button>
+                <button class="btn secondary" id="loadMeBtn">Carica utente corrente</button>
+              </div>
+              <div class="grid-2" id="sessionGrid"></div>
+              <div class="grid-2" id="configGrid" style="margin-top: 12px;"></div>
+            </div>
+
+            <div class="subpanel">
+              <h3>Notification Channel &amp; WebSocket</h3>
+              <div class="actions">
+                <button class="btn primary" id="createChannelBtn">Create channel</button>
+                <button class="btn secondary" id="clearChannelBtn">Pulisci channel</button>
+                <button class="btn primary" id="openWsBtn">Open WebSocket</button>
+                <button class="btn secondary" id="closeWsBtn">Close WebSocket</button>
+                <button class="btn secondary" id="clearWsBtn">Pulisci WS</button>
+              </div>
+              <div class="grid-2" id="channelGrid"></div>
+              <div class="grid-2" id="wsGrid" style="margin-top: 12px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Topics & Preset -->
+        <div class="tab-content" id="tab-topics">
+          <div class="two-col">
+            <div class="subpanel">
+              <h3>Topic Subscription Manuale</h3>
+              <div class="actions">
+                <input type="text" id="topicInput" placeholder="Es. v2.users.{me}.presence" />
+                <button class="btn primary" id="addTopicBtn">Add topic</button>
+              </div>
+              <div class="actions">
+                <button class="btn primary" id="subscribeTopicsBtn">Subscribe all</button>
+                <button class="btn secondary" id="loadSampleTopicsBtn">Carica esempi</button>
+                <button class="btn secondary" id="clearTopicsBtn">Clear topics</button>
+              </div>
+              <div style="margin-bottom: 10px;">
+                <span class="badge warn" id="topicsBadge">Nessun topic</span>
+              </div>
+              <div class="grid-2" id="topicsGrid"></div>
+              <div class="topic-list" id="topicList"></div>
+              <div class="hint">
+                Placeholder supportato: <span class="mono">{me}</span> (sostituito automaticamente con lo User ID corrente).
+              </div>
+            </div>
+
+            <div class="subpanel">
+              <h3>Preset Topic Packs</h3>
+              <div id="preset-packs-container"></div>
+              <div class="actions" style="margin-top: 10px; margin-bottom: 0;">
+                <button class="btn primary" id="btn-sub-preset">Subscribe selezionati</button>
+                <button class="btn secondary" id="btn-clear-preset">Deseleziona</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Eventi Normalizzati -->
+        <div class="tab-content" id="tab-events">
+          <div class="actions">
+            <button class="btn secondary" id="clearNormBtn">Pulisci eventi</button>
+          </div>
+          <div id="normalized-events" class="stream"></div>
+        </div>
+
+        <!-- Tab 4: WebSocket Stream -->
+        <div class="tab-content" id="tab-stream">
+          <div class="actions">
+            <button class="btn secondary" id="clearStreamBtn">Pulisci stream</button>
+          </div>
+          <div id="stream" class="stream"></div>
+        </div>
+
+        <!-- Tab 5: Technical Log -->
+        <div class="tab-content" id="tab-log">
+          <div class="actions">
+            <button class="btn secondary" id="clearLogBtn">Pulisci log</button>
+          </div>
+          <div id="log" class="log"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="notification.js"></script>
+</body>
+</html>
