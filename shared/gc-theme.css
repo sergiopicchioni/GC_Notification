@@ -1,0 +1,114 @@
+/* ==========================================================================
+   Genesys Cloud Demo Suite - Shared Modern Blue Theme
+   Palette unificata blu moderno (#2563eb) coerente con PEF & Composable Desktop
+   ========================================================================== */
+
+:root {
+  --primary: #2563eb;
+  --primary-dark: #1e40af;
+  --primary-light: #3b82f6;
+  --primary-subtle: #eff6ff;
+  --secondary: #7c3aed;
+  --success: #10b981;
+  --success-dark: #059669;
+  --success-subtle: #ecfdf5;
+  --warning: #f59e0b;
+  --warning-dark: #d97706;
+  --warning-subtle: #fffbeb;
+  --danger: #ef4444;
+  --danger-dark: #dc2626;
+  --danger-subtle: #fef2f2;
+
+  --neutral-50: #f9fafb;
+  --neutral-100: #f3f4f6;
+  --neutral-200: #e5e7eb;
+  --neutral-300: #d1d5db;
+  --neutral-400: #9ca3af;
+  --neutral-500: #6b7280;
+  --neutral-600: #4b5563;
+  --neutral-700: #374151;
+  --neutral-800: #1f2937;
+  --neutral-900: #111827;
+
+  --bg-gradient: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+  --card-bg: #ffffff;
+  --card-border: #e5e7eb;
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 4px 12px rgba(0, 0, 0, 0.05);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.gc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.gc-btn-primary {
+  background: var(--primary);
+  color: #ffffff;
+}
+.gc-btn-primary:hover {
+  background: var(--primary-dark);
+}
+
+.gc-btn-secondary {
+  background: var(--neutral-100);
+  color: var(--neutral-700);
+  border-color: var(--neutral-300);
+}
+.gc-btn-secondary:hover {
+  background: var(--neutral-200);
+  color: var(--neutral-900);
+}
+
+.gc-btn-danger {
+  background: var(--danger);
+  color: #ffffff;
+}
+.gc-btn-danger:hover {
+  background: var(--danger-dark);
+}
+
+.gc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--neutral-100);
+  color: var(--neutral-600);
+  border: 1px solid var(--neutral-300);
+}
+
+.gc-pill-online {
+  background: var(--success-subtle);
+  color: var(--success-dark);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.gc-pill-warning {
+  background: var(--warning-subtle);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.gc-pill-offline {
+  background: var(--danger-subtle);
+  color: #b91c1c;
+  border-color: rgba(239, 68, 68, 0.35);
+}

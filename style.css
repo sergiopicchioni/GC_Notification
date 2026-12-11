@@ -1,17 +1,17 @@
 :root {
-  --bg: #f3f6fa;
+  --bg: #f8fafc;
   --surface: #ffffff;
   --surface-2: #f8fafc;
-  --text: #0f172a;
+  --text: #111827;
   --muted: #64748b;
-  --border: #dbe3ee;
-  --primary: #0057b8;
-  --primary-hover: #004494;
-  --success: #15803d;
-  --warning: #b45309;
-  --error: #b91c1c;
-  --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
-  --radius: 14px;
+  --border: #e5e7eb;
+  --primary: #2563eb;
+  --primary-hover: #1e40af;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --error: #ef4444;
+  --shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --radius: 10px;
 }
 
 * {
@@ -32,7 +32,7 @@ body {
 
 /* Header / Topbar */
 .topbar {
-  background: linear-gradient(135deg, #0b2550, #114b9a);
+  background: linear-gradient(135deg, #1e3a8a, #2563eb);
   color: #ffffff;
   padding: 18px 24px 14px;
   box-shadow: 0 4px 18px rgba(11, 37, 80, 0.22);
