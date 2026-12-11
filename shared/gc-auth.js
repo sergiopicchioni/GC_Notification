@@ -132,35 +132,63 @@
       return getConfig();
     }
 
-    function tokenStorageKey(regionOverride) {
-      const r = regionOverride || getConfig().region;
-      return `gc_auth_token_${appKey}_${r}_v1`;
+    function tokenStorageKey(regionOverride, clientIdOverride) {
+      const cfg = getConfig();
+      const r = regionOverride || cfg.region;
+      const cid = clientIdOverride || cfg.clientId || 'default';
+      return `gc_shared_token_${r}_${cid}_v1`;
+    }
+
+    function hasRequiredScopes(grantedScope, requiredScope) {
+      if (!requiredScope) return true;
+      if (grantedScope === '*') return true;
+      if (!grantedScope) return false;
+      const grantedSet = new Set(String(grantedScope).split(/\s+/).filter(Boolean));
+      const reqList = String(requiredScope).split(/\s+/).filter(Boolean);
+      return reqList.every(s => grantedSet.has(s));
     }
 
     function getToken() {
-      const raw = safeGet('sessionStorage', tokenStorageKey()) || safeGet('localStorage', tokenStorageKey());
+      const cfg = getConfig();
+      const key = tokenStorageKey(cfg.region, cfg.clientId);
+      const raw = safeGet('sessionStorage', key) || safeGet('localStorage', key);
       if (!raw) return null;
       try {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.token && (!parsed.expiresAt || parsed.expiresAt > Date.now() + 60000)) {
-          return parsed.token;
+          if (hasRequiredScopes(parsed.scope, cfg.scope)) {
+            return parsed.token;
+          }
+          return null;
         }
       } catch {}
       clearToken();
       return null;
     }
 
-    function storeToken(token, expiresInSeconds) {
+    function storeToken(token, expiresInSeconds, grantedScope) {
+      const cfg = getConfig();
+      const key = tokenStorageKey(cfg.region, cfg.clientId);
       const expiresAt = Date.now() + ((Number(expiresInSeconds) || 3600) * 1000);
-      const payload = JSON.stringify({ token, expiresAt });
-      safeSet('sessionStorage', tokenStorageKey(), payload);
-      safeSet('localStorage', tokenStorageKey(), payload);
+      const scopeVal = grantedScope !== undefined ? grantedScope : (cfg.scope || '*');
+      const payload = JSON.stringify({ token, expiresAt, scope: scopeVal });
+      safeSet('sessionStorage', key, payload);
+      safeSet('localStorage', key, payload);
     }
 
     function clearToken() {
       const key = tokenStorageKey();
       safeRemove('sessionStorage', key);
       safeRemove('localStorage', key);
+      safeRemove('sessionStorage', `gc_autopopup_tried_${appKey}`);
+    }
+
+    function isInsideIframe() {
+      try {
+        return global.self !== global.top;
+      } catch {
+        return true;
+      }
     }
 
     function isAuthenticated() {
@@ -182,6 +210,7 @@
         state: oauthState,
         clientId: cfg.clientId,
         region: cfg.region,
+        scope: cfg.scope || '*',
         redirectUri: cfg.redirectUri,
         createdAt: Date.now()
       }));
@@ -235,7 +264,7 @@
       }
 
       setConfig({ clientId: pkce.clientId, region: pkce.region });
-      storeToken(data.access_token, data.expires_in);
+      storeToken(data.access_token, data.expires_in, pkce.scope || '*');
       return data.access_token;
     }
 
@@ -427,16 +456,43 @@
       return res;
     }
 
+    async function autoLoginIfIframe() {
+      if (!isInsideIframe()) {
+        return { attempted: false, token: getToken() };
+      }
+      const existing = getToken();
+      if (existing) {
+        return { attempted: false, token: existing };
+      }
+      const cfg = getConfig();
+      if (!cfg.clientId) {
+        return { attempted: false, token: null };
+      }
+      const guardKey = `gc_autopopup_tried_${appKey}`;
+      if (safeGet('sessionStorage', guardKey) === '1') {
+        return { attempted: false, token: null };
+      }
+      safeSet('sessionStorage', guardKey, '1');
+      try {
+        const token = await loginWithPopup();
+        return { attempted: true, token };
+      } catch (err) {
+        return { attempted: true, token: null, error: err.message };
+      }
+    }
+
     return {
       getConfig,
       setConfig,
       getToken,
       storeToken,
       clearToken,
+      isInsideIframe,
       isAuthenticated,
       handleCallback,
       loginWithPopup,
       loginWithRedirect,
+      autoLoginIfIframe,
       apiFetch
     };
   }

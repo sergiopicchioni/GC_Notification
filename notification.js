@@ -279,6 +279,20 @@ async function ensureAuth() {
     }
   }
 
+  if (!readStoredAuth() && gcAuth.isInsideIframe() && CONFIG.genesysClientId) {
+    const auto = await gcAuth.autoLoginIfIframe();
+    if (auto.token) {
+      state.token = auto.token;
+      state.tokenExpiry = Date.now() + 3600 * 1000;
+      state.authInProgress = false;
+      renderStatusAndGrids();
+      return state.token;
+    }
+    if (auto.error) {
+      log("Auto-popup OAuth in iframe non completato", { error: auto.error });
+    }
+  }
+
   const token = readStoredAuth();
   if (token) {
     log("Token valido letto da sessionStorage");
