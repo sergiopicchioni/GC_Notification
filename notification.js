@@ -205,15 +205,37 @@ function generateOauthState() {
   return Array.from(arr, b => b.toString(16).padStart(2, "0")).join("");
 }
 
+function setOAuthTemp(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* ignore */ }
+  try { sessionStorage.setItem(key, value); } catch { /* ignore */ }
+}
+
+function getOAuthTemp(key) {
+  try {
+    const v = localStorage.getItem(key);
+    if (v) return v;
+  } catch { /* ignore */ }
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function removeOAuthTemp(key) {
+  try { localStorage.removeItem(key); } catch { /* ignore */ }
+  try { sessionStorage.removeItem(key); } catch { /* ignore */ }
+}
+
 function clearStoredAuth() {
   state.token = null;
   state.tokenExpiry = 0;
   state.me = null;
+  removeOAuthTemp("pkce-verifier");
+  removeOAuthTemp("oauth-state");
   if (!storage) return;
   storage.removeItem("genesys-token");
   storage.removeItem("genesys-token-expiry");
-  storage.removeItem("pkce-verifier");
-  storage.removeItem("oauth-state");
   storage.removeItem(PENDING_QUICKSTART_KEY);
 }
 
@@ -229,6 +251,68 @@ function readStoredAuth() {
   return null;
 }
 
+function isInsideIframe() {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function loginWithPopup(url) {
+  return new Promise((resolve, reject) => {
+    const popup = window.open(
+      url,
+      "gc-oauth-popup",
+      "width=520,height=680,menubar=no,toolbar=no,location=yes,status=no"
+    );
+
+    if (!popup) {
+      reject(new Error("Popup OAuth bloccato. Abilita i popup o 'allow-popups' nelle Sandbox Options di Genesys Cloud."));
+      return;
+    }
+
+    let settled = false;
+    const cleanup = () => {
+      window.removeEventListener("message", onMessage);
+      clearInterval(closeCheck);
+    };
+
+    const onMessage = event => {
+      if (event.origin !== window.location.origin) return;
+      const msg = event.data || {};
+      if (msg.type === "gc-oauth-complete" && msg.token) {
+        settled = true;
+        cleanup();
+        state.token = msg.token;
+        state.tokenExpiry = msg.tokenExpiry || (Date.now() + 86400 * 1000);
+        if (storage) {
+          storage.setItem("genesys-token", state.token);
+          storage.setItem("genesys-token-expiry", String(state.tokenExpiry));
+        }
+        state.authInProgress = false;
+        log("Token ricevuto da popup OAuth", { tokenExpiry: state.tokenExpiry });
+        renderStatusAndGrids();
+        resolve(state.token);
+      } else if (msg.type === "gc-oauth-error") {
+        settled = true;
+        cleanup();
+        reject(new Error(msg.error || "Autenticazione popup fallita"));
+      }
+    };
+
+    const closeCheck = setInterval(() => {
+      if (popup.closed && !settled) {
+        settled = true;
+        cleanup();
+        reject(new Error("Finestra di login chiusa prima del completamento"));
+      }
+    }, 500);
+
+    window.addEventListener("message", onMessage);
+  });
+}
+
 async function loginGenesys() {
   if (state.authInProgress) return;
   state.authInProgress = true;
@@ -239,12 +323,11 @@ async function loginGenesys() {
       document.getElementById("settingsDrawer")?.classList.remove("hidden");
       throw new Error("Inserisci il tuo OAuth Client ID nelle Impostazioni prima di accedere");
     }
-    if (!storage) throw new Error("Session storage non disponibile");
     const verifier = generateCodeVerifier();
     const challenge = await generateCodeChallenge(verifier);
     const oauthState = generateOauthState();
-    storage.setItem("pkce-verifier", verifier);
-    storage.setItem("oauth-state", oauthState);
+    setOAuthTemp("pkce-verifier", verifier);
+    setOAuthTemp("oauth-state", oauthState);
 
     const url =
       "https://login." +
@@ -263,6 +346,14 @@ async function loginGenesys() {
       "&scope=" +
       encodeURIComponent(CONFIG.oauthScope);
 
+    if (isInsideIframe()) {
+      log("App in iframe rilevata: avvio OAuth PKCE via popup", {
+        redirectUri: CONFIG.genesysRedirectUri
+      });
+      await loginWithPopup(url);
+      return;
+    }
+
     log("Redirect OAuth PKCE avviato", {
       authorizeUrl: url,
       redirectUri: CONFIG.genesysRedirectUri
@@ -272,13 +363,13 @@ async function loginGenesys() {
     state.authInProgress = false;
     setError("Avvio login PKCE fallito", err);
     renderStatusAndGrids();
+    throw err;
   }
 }
 
 async function exchangeCodeForToken(code, returnedState) {
-  if (!storage) throw new Error("Session storage non disponibile");
-  const verifier = storage.getItem("pkce-verifier");
-  const expectedState = storage.getItem("oauth-state");
+  const verifier = getOAuthTemp("pkce-verifier");
+  const expectedState = getOAuthTemp("oauth-state");
   if (!verifier) throw new Error("PKCE verifier mancante");
   if (!expectedState || expectedState !== returnedState) {
     throw new Error("OAuth state non valido");
@@ -306,10 +397,12 @@ async function exchangeCodeForToken(code, returnedState) {
 
   state.token = data.access_token;
   state.tokenExpiry = Date.now() + (data.expires_in || 86400) * 1000;
-  storage.setItem("genesys-token", state.token);
-  storage.setItem("genesys-token-expiry", String(state.tokenExpiry));
-  storage.removeItem("pkce-verifier");
-  storage.removeItem("oauth-state");
+  if (storage) {
+    storage.setItem("genesys-token", state.token);
+    storage.setItem("genesys-token-expiry", String(state.tokenExpiry));
+  }
+  removeOAuthTemp("pkce-verifier");
+  removeOAuthTemp("oauth-state");
 
   log("Token ricevuto correttamente", {
     expiresIn: data.expires_in,
@@ -324,23 +417,47 @@ async function ensureAuth() {
   const returnedState = params.get("state");
   const error = params.get("error");
   const errorDescription = params.get("error_description");
+  const isPopup = !!window.opener && window.opener !== window;
 
   if (error) {
-    throw new Error(errorDescription || error);
+    const msg = errorDescription || error;
+    if (isPopup) {
+      window.opener.postMessage({ type: "gc-oauth-error", error: msg }, window.location.origin);
+      window.close();
+      return null;
+    }
+    throw new Error(msg);
   }
 
   if (code) {
     log("Code OAuth rilevato nella URL, avvio token exchange");
-    await exchangeCodeForToken(code, returnedState);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("code");
-    url.searchParams.delete("state");
-    url.searchParams.delete("error");
-    url.searchParams.delete("error_description");
-    window.history.replaceState({}, document.title, url.toString());
-    state.authInProgress = false;
-    renderStatusAndGrids();
-    return state.token;
+    try {
+      await exchangeCodeForToken(code, returnedState);
+      if (isPopup) {
+        window.opener.postMessage(
+          { type: "gc-oauth-complete", token: state.token, tokenExpiry: state.tokenExpiry },
+          window.location.origin
+        );
+        window.close();
+        return state.token;
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.delete("code");
+      url.searchParams.delete("state");
+      url.searchParams.delete("error");
+      url.searchParams.delete("error_description");
+      window.history.replaceState({}, document.title, url.toString());
+      state.authInProgress = false;
+      renderStatusAndGrids();
+      return state.token;
+    } catch (err) {
+      if (isPopup) {
+        window.opener.postMessage({ type: "gc-oauth-error", error: err.message }, window.location.origin);
+        window.close();
+        return null;
+      }
+      throw err;
+    }
   }
 
   const token = readStoredAuth();
@@ -1025,7 +1142,8 @@ async function quickStartDemo() {
     if (!state.token) {
       if (storage) storage.setItem(PENDING_QUICKSTART_KEY, "1");
       await loginGenesys();
-      return;
+      if (!state.token) return;
+      if (storage) storage.removeItem(PENDING_QUICKSTART_KEY);
     }
 
     if (!state.me) {
