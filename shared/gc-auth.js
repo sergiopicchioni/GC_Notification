@@ -87,6 +87,23 @@
       return { appSaved, globalSaved };
     }
 
+    function persistConfig(partial) {
+      const { appSaved, globalSaved } = loadSaved();
+      const nextApp = {
+        clientId: partial.clientId !== undefined ? String(partial.clientId).trim() : (appSaved.clientId || ''),
+        region: partial.region !== undefined ? String(partial.region).trim() : (appSaved.region || ''),
+        scope: partial.scope !== undefined ? String(partial.scope).trim() : (appSaved.scope || '')
+      };
+      safeSet('localStorage', cfgKey, JSON.stringify(nextApp));
+
+      // Condividi clientId e region globalmente tra le demo se valorizzati
+      const nextGlobal = {
+        clientId: nextApp.clientId || globalSaved.clientId || '',
+        region: nextApp.region || globalSaved.region || ''
+      };
+      safeSet('localStorage', GLOBAL_CFG_KEY, JSON.stringify(nextGlobal));
+    }
+
     function getConfig() {
       const url = readUrlOverrides();
       const { appSaved, globalSaved } = loadSaved();
@@ -97,7 +114,7 @@
 
       // Se arriva clientId o region via URL, salvalo subito così sopravvive al redirect OAuth
       if (url.clientId || url.region || url.scope) {
-        setConfig({
+        persistConfig({
           clientId,
           region,
           scope
@@ -115,20 +132,7 @@
     }
 
     function setConfig(partial) {
-      const { appSaved, globalSaved } = loadSaved();
-      const nextApp = {
-        clientId: partial.clientId !== undefined ? String(partial.clientId).trim() : (appSaved.clientId || ''),
-        region: partial.region !== undefined ? String(partial.region).trim() : (appSaved.region || ''),
-        scope: partial.scope !== undefined ? String(partial.scope).trim() : (appSaved.scope || '')
-      };
-      safeSet('localStorage', cfgKey, JSON.stringify(nextApp));
-
-      // Condividi clientId e region globalmente tra le demo se valorizzati
-      const nextGlobal = {
-        clientId: nextApp.clientId || globalSaved.clientId || '',
-        region: nextApp.region || globalSaved.region || ''
-      };
-      safeSet('localStorage', GLOBAL_CFG_KEY, JSON.stringify(nextGlobal));
+      persistConfig(partial);
       return getConfig();
     }
 
